@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import nunjucks from 'nunjucks';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import type { ActivityStatus } from '../services/activityTracker.js';
 import { readPassportNumbers } from '../services/passportReader.js';
 import { randomUUID } from 'node:crypto';
@@ -69,10 +70,19 @@ const templateEnvironment = nunjucks.configure(
   ],
   { autoescape: true, noCache: process.env.NODE_ENV !== 'production' },
 );
-templateEnvironment.addGlobal('merge', (first: object, second: object) => ({
-  ...first,
-  ...second,
-}));
+const require = createRequire(import.meta.url);
+const hmpoGlobals = require('hmpo-components/lib/globals');
+const hmpoFilters = require('hmpo-components/lib/filters');
+hmpoGlobals.addGlobals(templateEnvironment);
+hmpoFilters.addFilters(templateEnvironment);
+templateEnvironment.addGlobal('protectedMessageEditorContext', (params: {
+  id: string; value?: string; errorMessage?: string;
+}) => (key?: string) => {
+  if (key === 'translate') return (translationKey: string) => translationKey === 'govuk.error' ? 'Error' : '';
+  if (key === `values.${params.id}`) return params.value ?? '';
+  if (key === `errors.${params.id}` && params.errorMessage) return { message: params.errorMessage };
+  return undefined;
+});
 
 async function status(): Promise<ActivityStatus> {
   try {
