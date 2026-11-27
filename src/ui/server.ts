@@ -12,6 +12,7 @@ import type { ActivityStatus } from '../services/activityTracker.js';
 import { readPassportNumbers } from '../services/passportReader.js';
 import { randomUUID } from 'node:crypto';
 import { normaliseMessageNewlines, validateEditedMessage, type ProtectedRange } from './protectedMessageValidation.js';
+import { extractProtectedRanges } from './protectedMessageRanges.js';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(directory, '../..');
@@ -44,11 +45,6 @@ Your new passport will be transferred to our delivery supplier in the next few d
 Your documents will arrive separately and could take up to 2 weeks to arrive.
 # Tell us what you think
 We'd like feedback on our service so we can make improvements.`);
-const protectedValues = ['2025-09-30T12:42:39.170+01:00', 'sdfadf@sdf.com', 'Diplomat John Syminor,', '827 374 3449'];
-const exampleProtectedRanges: ProtectedRange[] = protectedValues.map((value) => {
-  const start = exampleMessage.indexOf(value);
-  return { start, end: start + value.length };
-});
 const notificationEditors = new Map<string, { message: string; protectedRanges: ProtectedRange[] }>();
 
 const initialStatus: ActivityStatus = {
@@ -174,11 +170,12 @@ async function requestForm(request: import('node:http').IncomingMessage): Promis
   return values;
 }
 
-function createNotificationEditor(): { editorToken: string; message: string; protectedRanges: ProtectedRange[] } {
+function createNotificationEditor(inputMessage = exampleMessage): { editorToken: string; message: string; protectedRanges: ProtectedRange[] } {
   const editorToken = randomUUID();
+  const message = normaliseMessageNewlines(inputMessage);
   const state = {
-    message: exampleMessage,
-    protectedRanges: exampleProtectedRanges.map((range) => ({ ...range })),
+    message,
+    protectedRanges: extractProtectedRanges(message),
   };
   notificationEditors.set(editorToken, state);
   return { editorToken, ...state };
